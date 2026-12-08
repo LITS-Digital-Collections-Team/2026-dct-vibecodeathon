@@ -28,7 +28,8 @@ from typing import Dict, Any, List, Optional
 
 from utils import (
     ensure_dir, get_output_filename, OCRDataHandler, setup_logging,
-    OCROutput, TextBlock, CharBound, validate_image_path, log_claude_usage
+    OCROutput, TextBlock, CharBound, validate_image_path, log_claude_usage,
+    warn_if_recursive_mismatch
 )
 from claude_session import ClaudeSession, run_in_batched_sessions, DEFAULT_SESSION_BATCH_SIZE
 
@@ -557,14 +558,10 @@ class OCRExtractor:
         if not input_dir.exists():
             raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
+        image_patterns = ["*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff"]
+        warn_if_recursive_mismatch(input_dir, image_patterns, recursive, logger)
         glob_fn = input_dir.rglob if recursive else input_dir.glob
-        image_files = (
-            list(glob_fn("*.jpg")) +
-            list(glob_fn("*.jpeg")) +
-            list(glob_fn("*.png")) +
-            list(glob_fn("*.tif")) +
-            list(glob_fn("*.tiff"))
-        )
+        image_files = [f for pattern in image_patterns for f in glob_fn(pattern)]
 
         if not image_files:
             logger.warning(f"No image files found in {input_dir}")
