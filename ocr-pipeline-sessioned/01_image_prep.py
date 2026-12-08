@@ -19,7 +19,7 @@ from typing import Dict, Any, Optional
 from PIL import Image
 import json
 
-from utils import ensure_dir, get_output_filename, OCRDataHandler, setup_logging
+from utils import ensure_dir, get_output_filename, OCRDataHandler, setup_logging, warn_if_recursive_mismatch
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +144,7 @@ class ImagePreparator:
             raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
         # Find TIFF files
+        warn_if_recursive_mismatch(input_dir, ["*.tif", "*.tiff"], recursive, logger)
         if recursive:
             tiff_files = list(input_dir.rglob("*.tif")) + list(input_dir.rglob("*.tiff"))
         else:

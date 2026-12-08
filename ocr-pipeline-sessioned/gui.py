@@ -464,7 +464,14 @@ class CorrectionTab(RunnableStepTab):
             QMessageBox.warning(self, "Not found", f"OCR directory not found: {ocr_dir}")
             return
 
-        glob_fn = ocr_dir.rglob if self.recursive.isChecked() else ocr_dir.glob
+        recursive = self.recursive.isChecked()
+        nested_match = None
+        if not recursive:
+            nested_match = next(
+                (p for p in ocr_dir.rglob("*_ocr.json") if p.parent != ocr_dir), None
+            )
+
+        glob_fn = ocr_dir.rglob if recursive else ocr_dir.glob
         json_files = sorted(glob_fn("*_ocr.json"))
         if not json_files:
             QMessageBox.warning(self, "No files", f"No *_ocr.json files found in {ocr_dir}")
@@ -472,6 +479,13 @@ class CorrectionTab(RunnableStepTab):
 
         output_dir.mkdir(parents=True, exist_ok=True)
         self.log.clear()
+        if nested_match:
+            self.log.write_line(
+                f"WARNING: found file(s) in a subfolder of {ocr_dir} (e.g. "
+                f"{nested_match}) that will be skipped because Recursive is not "
+                "checked. If an earlier step in this run used Recursive, check it "
+                "here too, or these files will be silently excluded."
+            )
         self.log.write_line(f"Manual review: {len(json_files)} file(s), threshold={threshold}")
 
         total_corrected = 0

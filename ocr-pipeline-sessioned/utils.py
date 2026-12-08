@@ -217,6 +217,48 @@ def setup_logging(name: str, log_level: int = logging.INFO) -> None:
     )
 
 
+def warn_if_recursive_mismatch(
+    input_dir: Path,
+    patterns: List[str],
+    recursive: bool,
+    step_logger: logging.Logger,
+) -> None:
+    """Warn when non-recursive mode would silently skip files in subfolders.
+
+    This pipeline's steps chain directories together -- each step's output
+    becomes the next step's input -- so --recursive must be set the same way
+    on every step in a run: a step run with --recursive mirrors its input's
+    subfolder structure into its output, and a later step run without
+    --recursive only looks at its input directory's top level, silently
+    skipping everything nested there. That's easy to miss in the GUI, where
+    each step's Recursive checkbox is independent and nothing keeps them in
+    sync, so a mismatch commonly shows up as a step appearing to find few or
+    no files for no obvious reason.
+
+    Args:
+        input_dir: The directory this step is about to scan
+        patterns: glob patterns for the files this step looks for
+            (e.g. ["*.tif", "*.tiff"])
+        recursive: The --recursive value this step is about to run with
+        step_logger: The calling script's own logger, so the warning is
+            attributed to that step rather than to this utils module
+    """
+    if recursive:
+        return
+    for pattern in patterns:
+        nested_match = next(
+            (p for p in input_dir.rglob(pattern) if p.parent != input_dir), None
+        )
+        if nested_match:
+            step_logger.warning(
+                f"Found file(s) in a subfolder of {input_dir} (e.g. {nested_match}) "
+                "that will be skipped because --recursive is not set. If an earlier "
+                "step in this run used --recursive, pass --recursive here too, or "
+                "these files will be silently excluded."
+            )
+            return
+
+
 def validate_image_path(image_path: Path) -> bool:
     """Validate that image file exists and is readable."""
     image_path = Path(image_path)

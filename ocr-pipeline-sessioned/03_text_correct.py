@@ -22,7 +22,7 @@ import os
 
 from utils import (
     ensure_dir, OCRDataHandler, setup_logging,
-    OCROutput, TextBlock, CharBound, log_claude_usage
+    OCROutput, TextBlock, CharBound, log_claude_usage, warn_if_recursive_mismatch
 )
 from claude_session import ClaudeSession, run_in_batched_sessions, DEFAULT_SESSION_BATCH_SIZE
 
@@ -411,6 +411,7 @@ class TextCorrectionPipeline:
             raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
         # Find OCR JSON files
+        warn_if_recursive_mismatch(input_dir, ["*_ocr.json"], recursive, logger)
         json_files = list(input_dir.rglob("*_ocr.json")) if recursive else list(input_dir.glob("*_ocr.json"))
         if not json_files:
             logger.warning(f"No OCR JSON files found in {input_dir}")

@@ -22,7 +22,7 @@ import fitz  # pymupdf
 
 from utils import (
     ensure_dir, get_output_filename, OCRDataHandler, setup_logging,
-    OCROutput, validate_image_path
+    OCROutput, validate_image_path, warn_if_recursive_mismatch
 )
 
 logger = logging.getLogger(__name__)
@@ -310,14 +310,10 @@ class PDFAssembler:
             raise FileNotFoundError(f"OCR directory not found: {ocr_dir}")
 
         # Find image files
+        image_patterns = ["*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff"]
+        warn_if_recursive_mismatch(image_dir, image_patterns, recursive, logger)
         glob_fn = image_dir.rglob if recursive else image_dir.glob
-        image_files = (
-            list(glob_fn("*.jpg")) +
-            list(glob_fn("*.jpeg")) +
-            list(glob_fn("*.png")) +
-            list(glob_fn("*.tif")) +
-            list(glob_fn("*.tiff"))
-        )
+        image_files = [f for pattern in image_patterns for f in glob_fn(pattern)]
 
         if not image_files:
             logger.warning(f"No image files found in {image_dir}")
