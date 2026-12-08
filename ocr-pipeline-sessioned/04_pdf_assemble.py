@@ -40,9 +40,13 @@ MIN_FONT_SIZE = 4
 # as a whole-page transcription rather than a positioned layout block.
 FULL_PAGE_COVERAGE = 0.95
 
-# Splits a filename stem like "SmithLetter_003" into ("SmithLetter", "003").
-# The page number is always the last underscore-separated run of digits.
-PAGE_SUFFIX_RE = re.compile(r"^(.*)_(\d+)$")
+# Splits a filename stem like "SmithLetter_003" into ("SmithLetter", "003", "").
+# The page number is the digit run right after the last underscore; anything
+# after those digits (e.g. "-1" in "SmithLetter_006-1", "A" in
+# "SmithLetter_009A" -- used for alternate scans of the same physical page,
+# or lettered sub-pages) is captured separately so it can break ties between
+# pages that share a page number instead of causing the file to be skipped.
+PAGE_SUFFIX_RE = re.compile(r"^(.*)_(\d+)(.*)$")
 
 # Suffix process_image_ocr_pair appends to the source image's stem when
 # naming each per-page PDF (e.g. "SmithLetter_003" -> "SmithLetter_003_searchable.pdf").
@@ -67,6 +71,21 @@ def _strip_pipeline_suffixes(stem: str) -> str:
                 stem = stem[: -len(suffix)]
                 stripped = True
     return stem
+
+
+def _natural_sort_key(text: str) -> Tuple:
+    """Key for sorting a trailing page-suffix string (e.g. "-1", "A", "").
+
+    Splits into alternating digit/non-digit runs and tags each run with its
+    kind (0=digit, 1=other) so runs of different kinds never get compared
+    directly against each other -- only their tags are, which are always
+    both ints -- while digit runs still compare numerically ("2" < "10")
+    and non-digit runs compare as plain strings ("A" < "B").
+    """
+    return tuple(
+        (0, int(chunk)) if chunk.isdigit() else (1, chunk)
+        for chunk in re.findall(r"\d+|\D+", text)
+    )
 
 
 class PDFAssembler:
@@ -471,10 +490,16 @@ class PDFMerger:
         """Merge PDFs sharing a base filename into one PDF per base name.
 
         For a flat folder containing multiple documents whose pages were
-        scanned as separate files named "<base>_<page_number>.<ext>" (e.g.
-        "SmithLetter_001.tif", "SmithLetter_002.tif", "JonesReport_001.tif"),
-        groups the per-page PDFs by <base> and merges each group's pages in
-        numeric page order, writing "<base>.pdf" under output_dir.
+        scanned as separate files named "<base>_<page_number><extra>.<ext>"
+        (e.g. "SmithLetter_001.tif", "SmithLetter_002.tif",
+        "JonesReport_001.tif"), groups the per-page PDFs by <base> and merges
+        each group's pages in order, writing "<base>.pdf" under output_dir.
+
+        Pages are ordered primarily by their numeric page_number. Anything
+        trailing the page number (<extra>, e.g. "-1" in "..._006-1" or "A" in
+        "..._009A" -- alternate scans of the same physical page, or lettered
+        sub-pages) breaks ties between pages sharing a page number, ordered
+        naturally (so "-2" sorts before "-10", and "A" before "B").
 
         Args:
             pdf_paths: PDF paths returned by process_batch (must each be
@@ -492,8 +517,9 @@ class PDFMerger:
             if not match:
                 logger.warning(f"Skipping {pdf_path}: filename has no trailing page number")
                 continue
-            base_name, page_number = match.groups()
-            groups[base_name].append((int(page_number), pdf_path))
+            base_name, page_number, extra = match.groups()
+            sort_key = (int(page_number), _natural_sort_key(extra))
+            groups[base_name].append((sort_key, pdf_path))
 
         merged_paths = []
         for base_name, pages in sorted(groups.items()):
