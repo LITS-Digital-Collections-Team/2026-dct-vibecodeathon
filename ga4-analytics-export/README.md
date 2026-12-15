@@ -1,13 +1,31 @@
 # ga4-analytics-export
 
-No-code setup for getting Google Analytics 4 (GA4) web-traffic data into a Google Sheet that refreshes automatically, so it can be queried with Gemini. It uses the Google Analytics add-on for Google Sheets, so there are no scripts, no BigQuery, and nothing to host. This folder holds the report definitions and the setup steps.
+Setup for getting Google Analytics 4 (GA4) web-traffic data out of GA4 on a schedule, into Google Drive CSVs or a Google Sheet, so it can be queried with Gemini. Two routes: a small Apps Script (recommended) or the no-code Google Analytics add-on for Sheets. No BigQuery and nothing to host. This folder holds the script, the report definitions and the setup steps.
 
-## Requirements
+## Option 1 (recommended): Apps Script export to Google Drive
+
+`apps-script/Code.gs` pulls the reports below straight from the GA4 Data API and writes them to a Drive folder as CSV on a daily schedule. For each report it saves a dated file (`top_pages_2026-12-15.csv`, for history) and a `top_pages_latest.csv` that is overwritten every run, a stable file for Gemini or NotebookLM to read. It can also refresh one Sheet tab per report. The Property ID and Drive folder ID live in Script properties, not in the code.
+
+Looker Studio has no API for exporting data, so this reads from GA4 directly instead. It gives aggregated rows, not event-level data.
+
+Setup:
+
+1. Create a Drive folder for the exports. Copy its ID (the part of the URL after `/folders/`).
+2. Go to script.google.com, create a new project, and paste in `apps-script/Code.gs`. In Project Settings, tick "Show appsscript.json manifest file in editor" and paste in `apps-script/appsscript.json` (this enables the Google Analytics Data API service and the permissions).
+3. In Project Settings -> Script properties, add `PROPERTY_ID` (GA4 Admin -> Property details) and `DRIVE_FOLDER_ID`. Optionally add `WRITE_SHEET_TABS` = `true` if you created the script from a Sheet (Extensions -> Apps Script) and want tabs too.
+4. Run `exportAll` once and approve the permissions. Check the folder for the CSVs, and check Executions if anything fails.
+5. Run `createDailyTrigger` once to schedule `exportAll` daily at about 6am. `removeTriggers` undoes it.
+
+To change what is pulled, edit `REPORTS`, `START_DATE` and `END_DATE` at the top of `Code.gs`. Field names must be valid GA4 API dimensions and metrics.
+
+## Option 2: Sheets add-on (no code)
+
+### Requirements
 
 - Viewer (or higher) access to the GA4 property. Find the numeric **Property ID** in GA4 under Admin → Property details.
 - A Google account that can use Sheets add-ons.
 
-## Setup
+### Setup
 
 1. Create a new Google Sheet (e.g. "GA4 Traffic Data").
 2. Go to Extensions → Add-ons → Get add-ons, search for **Google Analytics**, and install it. Approve the permissions.
