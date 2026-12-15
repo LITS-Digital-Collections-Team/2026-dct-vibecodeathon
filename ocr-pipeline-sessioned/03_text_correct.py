@@ -411,7 +411,9 @@ class TextCorrectionPipeline:
             raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
         # Find OCR JSON files
-        warn_if_recursive_mismatch(input_dir, ["*_ocr.json"], recursive, logger)
+        warn_if_recursive_mismatch(
+            input_dir, ["*_ocr.json"], recursive, logger, exclude_dirs=[output_dir]
+        )
         json_files = list(input_dir.rglob("*_ocr.json")) if recursive else list(input_dir.glob("*_ocr.json"))
         if not json_files:
             logger.warning(f"No OCR JSON files found in {input_dir}")

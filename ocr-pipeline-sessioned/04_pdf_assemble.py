@@ -311,7 +311,9 @@ class PDFAssembler:
 
         # Find image files
         image_patterns = ["*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff"]
-        warn_if_recursive_mismatch(image_dir, image_patterns, recursive, logger)
+        warn_if_recursive_mismatch(
+            image_dir, image_patterns, recursive, logger, exclude_dirs=[output_dir]
+        )
         glob_fn = image_dir.rglob if recursive else image_dir.glob
         image_files = [f for pattern in image_patterns for f in glob_fn(pattern)]
 

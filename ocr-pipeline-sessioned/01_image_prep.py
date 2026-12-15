@@ -144,7 +144,10 @@ class ImagePreparator:
             raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
         # Find TIFF files
-        warn_if_recursive_mismatch(input_dir, ["*.tif", "*.tiff"], recursive, logger)
+        warn_if_recursive_mismatch(
+            input_dir, ["*.tif", "*.tiff"], recursive, logger,
+            exclude_dirs=[output_dir], first_step=True,
+        )
         if recursive:
             tiff_files = list(input_dir.rglob("*.tif")) + list(input_dir.rglob("*.tiff"))
         else:

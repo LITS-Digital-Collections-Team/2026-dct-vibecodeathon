@@ -6,8 +6,10 @@ ensuring consistency across image preparation, OCR extraction, text correction,
 and PDF assembly.
 """
 
+import fnmatch
 import json
 import logging
+import os
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -217,11 +219,62 @@ def setup_logging(name: str, log_level: int = logging.INFO) -> None:
     )
 
 
+def find_nested_match(
+    input_dir: Path,
+    patterns: List[str],
+    exclude_dirs: Optional[List[Path]] = None,
+) -> Optional[Path]:
+    """Return the first file matching any pattern inside a subfolder of input_dir.
+
+    Walks the tree once (rather than once per pattern), and prunes any
+    directory in exclude_dirs -- typically the step's own output directory,
+    which may live inside input_dir and would otherwise look like stray input.
+    """
+    excluded = {Path(d).resolve() for d in (exclude_dirs or [])}
+    for root, dirs, files in os.walk(input_dir):
+        root_path = Path(root)
+        dirs[:] = [d for d in dirs if (root_path / d).resolve() not in excluded]
+        if root_path == Path(input_dir):
+            continue
+        for name in sorted(files):
+            if any(fnmatch.fnmatch(name, pat) for pat in patterns):
+                return root_path / name
+    return None
+
+
+def recursive_mismatch_message(
+    input_dir: Path,
+    nested_match: Path,
+    flag: str = "--recursive",
+    first_step: bool = False,
+) -> str:
+    """Build the warning text for files skipped because recursion is off.
+
+    flag is how the user turns recursion on ("--recursive" in the CLI,
+    "Recursive" in the GUI). first_step omits the "earlier step" advice for
+    step 1, which has no earlier step to be inconsistent with.
+    """
+    msg = (
+        f"Found file(s) in a subfolder of {input_dir} (e.g. {nested_match}) "
+        f"that will be skipped because {flag} is not set."
+    )
+    if first_step:
+        msg += f" To include them, set {flag}."
+    else:
+        msg += (
+            f" If an earlier step in this run used {flag}, set it here too, or "
+            "these files will be silently excluded."
+        )
+    return msg
+
+
 def warn_if_recursive_mismatch(
     input_dir: Path,
     patterns: List[str],
     recursive: bool,
     step_logger: logging.Logger,
+    exclude_dirs: Optional[List[Path]] = None,
+    first_step: bool = False,
 ) -> None:
     """Warn when non-recursive mode would silently skip files in subfolders.
 
@@ -242,21 +295,18 @@ def warn_if_recursive_mismatch(
         recursive: The --recursive value this step is about to run with
         step_logger: The calling script's own logger, so the warning is
             attributed to that step rather than to this utils module
+        exclude_dirs: Directories to ignore (e.g. this step's output dir,
+            if it sits inside input_dir)
+        first_step: True for step 1, so the message doesn't refer to an
+            earlier step
     """
     if recursive:
         return
-    for pattern in patterns:
-        nested_match = next(
-            (p for p in input_dir.rglob(pattern) if p.parent != input_dir), None
+    nested_match = find_nested_match(input_dir, patterns, exclude_dirs)
+    if nested_match:
+        step_logger.warning(
+            recursive_mismatch_message(input_dir, nested_match, first_step=first_step)
         )
-        if nested_match:
-            step_logger.warning(
-                f"Found file(s) in a subfolder of {input_dir} (e.g. {nested_match}) "
-                "that will be skipped because --recursive is not set. If an earlier "
-                "step in this run used --recursive, pass --recursive here too, or "
-                "these files will be silently excluded."
-            )
-            return
 
 
 def validate_image_path(image_path: Path) -> bool:

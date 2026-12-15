@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QProcess, Signal, QObject
 from PySide6.QtGui import QFont, QColor, QTextCursor, QPixmap, QPainter, QPen
 
-from utils import OCRDataHandler, TextBlock
+from utils import (
+    OCRDataHandler, TextBlock, find_nested_match, recursive_mismatch_message,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PYTHON_EXE = sys.executable
@@ -465,11 +467,10 @@ class CorrectionTab(RunnableStepTab):
             return
 
         recursive = self.recursive.isChecked()
-        nested_match = None
-        if not recursive:
-            nested_match = next(
-                (p for p in ocr_dir.rglob("*_ocr.json") if p.parent != ocr_dir), None
-            )
+        nested_match = (
+            None if recursive
+            else find_nested_match(ocr_dir, ["*_ocr.json"], [output_dir])
+        )
 
         glob_fn = ocr_dir.rglob if recursive else ocr_dir.glob
         json_files = sorted(glob_fn("*_ocr.json"))
@@ -480,12 +481,9 @@ class CorrectionTab(RunnableStepTab):
         output_dir.mkdir(parents=True, exist_ok=True)
         self.log.clear()
         if nested_match:
-            self.log.write_line(
-                f"WARNING: found file(s) in a subfolder of {ocr_dir} (e.g. "
-                f"{nested_match}) that will be skipped because Recursive is not "
-                "checked. If an earlier step in this run used Recursive, check it "
-                "here too, or these files will be silently excluded."
-            )
+            self.log.write_line("WARNING: " + recursive_mismatch_message(
+                ocr_dir, nested_match, flag="Recursive"
+            ))
         self.log.write_line(f"Manual review: {len(json_files)} file(s), threshold={threshold}")
 
         total_corrected = 0
